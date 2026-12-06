@@ -819,7 +819,10 @@ open(sys.argv[3], 'wb').write(plistlib.dumps(entitlements))
 print('profile: ' + (', '.join(key.rsplit('.', 1)[-1] for key in carried) or 'nothing restricted'))
 PYPROFILE
   then
-    cp "$PROFILE" "$APP/Contents/embedded.provisionprofile"
+    # A profile downloaded at 0600 stays owner-only in the app. Another
+    # macOS account can't read a sealed file, so its strict validation fails
+    # and the owner's Safe Storage broker refuses every helper (#1268).
+    install -m 0644 "$PROFILE" "$APP/Contents/embedded.provisionprofile"
     ENTITLEMENTS="build/entitlements.plist"
   fi
 fi
