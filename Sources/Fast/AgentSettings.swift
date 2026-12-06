@@ -1403,6 +1403,16 @@ final class AgentSetupModel: ObservableObject {
                 connect(String(command.dropFirst(4)), key: ProcessInfo.processInfo.environment["YAB_AGENT_KEY"] ?? "", browser)
             }
             if command.hasPrefix("removekey:") { removeKey(String(command.dropFirst(10))) }
+            // A gateway of your own (AgentRoute): routeadd:{json} with its
+            // key in YAB_AGENT_KEY, and routdrop:ID. No Settings row yet.
+            if command.hasPrefix("routeadd:") {
+                let json = String(command.dropFirst(9))
+                Task {
+                    benchKeyTrouble = await AgentRoutes.shared.add(
+                        json: json, key: ProcessInfo.processInfo.environment["YAB_AGENT_KEY"]) ?? ""
+                }
+            }
+            if command.hasPrefix("routdrop:") { AgentRoutes.shared.remove(String(command.dropFirst(9))) }
             // Models' own keys: addkey:CLI:KEY, keypage:PROVIDER (keypage:
             // shuts it), ranout:ID, movekey:ID:STEP, dropkey:ID,
             // openrouter:KEY.
@@ -1453,7 +1463,10 @@ final class AgentSetupModel: ObservableObject {
                 "picks": Dictionary(uniqueKeysWithValues: ["claude", "codex"].map { cli in (cli, accounts.pick(cli)?.id ?? "") }),
                 "pickKey": (accounts.env(accounts.pick("claude"), base: Shell.cached?.env ?? [:])[AgentKey.anthropic]).map(AgentKey.tail) ?? "",
                 "keyTrouble": benchKeyTrouble, "keyPage": APIKeys.shared.page?.provider.rawValue ?? "",
-                "openRouter": APIKeys.shared.openRouter.compactMap { OpenRouterKey.key($0).map(AgentKey.tail) }]
+                "openRouter": APIKeys.shared.openRouter.compactMap { OpenRouterKey.key($0).map(AgentKey.tail) },
+                "routes": AgentRoutes.shared.all.map {
+                    ["id": $0.id, "name": $0.name, "agent": $0.agent.rawValue, "base": $0.base, "model": $0.model] as [String: Any]
+                }]
     }
 
     // MARK: - use

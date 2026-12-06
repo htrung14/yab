@@ -79,12 +79,21 @@ enum AgentKey {
     }
 
     /// Kept, or with nil taken away. A test world keeps it in memory only.
-    static func keep(claude key: String?) {
+    /// False when the keychain didn't keep it: the caller must not publish
+    /// a sign-in that a relaunch would lose.
+    @discardableResult
+    static func keep(claude key: String?) -> Bool {
         let key = key?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         kept = .some(key)
-        guard !Store.testing else { return }
-        guard let key else { Keychain.removeSaved(query as CFDictionary); return }
-        Keychain.save(query as CFDictionary, data: Data(key.utf8))
+        guard !Store.testing else { return !keychainRefuses() }
+        guard let key else { Keychain.removeSaved(query as CFDictionary); return true }
+        guard !keychainRefuses() else { return false }
+        return Keychain.save(query as CFDictionary, data: Data(key.utf8)) == errSecSuccess
+    }
+
+    /// A test world's stand-in for a keychain that won't take the item.
+    private static func keychainRefuses() -> Bool {
+        ProcessInfo.processInfo.environment["YAB_KEYCHAIN_FAIL"] == "1"
     }
 
     /// The env every claude runs in, with the key kept, if there is one.
@@ -144,12 +153,16 @@ enum AgentKey {
         }
     }
 
-    static func keep(_ id: String, key: String?) {
+    /// Kept under the account's or route's id. False when the keychain
+    /// didn't keep it, so a caller can leave its old key in place.
+    @discardableResult
+    static func keep(_ id: String, key: String?) -> Bool {
         let key = key?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         held[id] = .some(key)
-        guard !Store.testing else { return }
-        guard let key else { Keychain.removeSaved(query(id) as CFDictionary); return }
-        Keychain.save(query(id) as CFDictionary, data: Data(key.utf8))
+        guard !Store.testing else { return !keychainRefuses() }
+        guard let key else { Keychain.removeSaved(query(id) as CFDictionary); return true }
+        guard !keychainRefuses() else { return false }
+        return Keychain.save(query(id) as CFDictionary, data: Data(key.utf8)) == errSecSuccess
     }
 
     /// The last four letters, the way the providers' own key lists show one.
@@ -183,7 +196,7 @@ enum AgentKey {
 
     /// Its own session, no cookies, no cache, and no redirects followed:
     /// the key goes to the provider and nowhere a reply points to.
-    private static let session: URLSession = {
+    static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
