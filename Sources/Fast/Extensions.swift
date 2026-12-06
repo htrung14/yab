@@ -3,6 +3,7 @@ import SwiftUI
 import WebKit
 import Combine
 import CryptoKit
+import UniformTypeIdentifiers
 
 // Chrome extensions, on WebKit.
 //
@@ -1750,16 +1751,22 @@ final class Extensions: NSObject, ObservableObject {
     func installFolder() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
-        panel.canChooseFiles = false
+        panel.canChooseFiles = true
+        panel.allowedContentTypes = [.applicationBundle]
         panel.prompt = "Load Extension"
-        panel.message = "Choose the folder that holds the extension's manifest.json."
+        panel.message = "Choose the folder that holds the extension's manifest.json, or an app with a Safari extension."
         guard panel.runModal() == .OK, let source = panel.url else { return }
         installFolder(at: source)
     }
 
     func installFolder(at source: URL, confirm: Bool = true, giving: Set<String> = []) {
         guard FileManager.default.fileExists(atPath: source.appendingPathComponent("manifest.json").path) else {
-            browser?.announce("That folder has no manifest.json", mark: "exclamationmark.triangle")
+            let found = Self.safariWebExtensions(in: source)
+            guard !found.isEmpty else {
+                browser?.announce("That has no manifest.json or Safari extension Yab can run", mark: "exclamationmark.triangle")
+                return
+            }
+            for resources in found { installFolder(at: resources, confirm: confirm, giving: giving) }
             return
         }
         let id: String
@@ -1781,6 +1788,26 @@ final class Extensions: NSObject, ObservableObject {
             return
         }
         Task { try? await admit(staged, as: id, fromStore: false, finalFolder: Extensions.folder(for: id), confirm: confirm || !Store.testing, source: source, giving: giving) }
+    }
+
+    /// The Safari web extensions an app or an .appex carries, as the
+    /// folders holding their manifest.json. Content blockers, and web
+    /// extensions that depend on companion content blockers (wBlock's), are
+    /// left out: only Safari can ask a content blocker for its rules.
+    nonisolated static func safariWebExtensions(in bundle: URL) -> [URL] {
+        let appexes = bundle.pathExtension == "appex" ? [bundle]
+            : ((try? FileManager.default.contentsOfDirectory(at: bundle.appendingPathComponent("Contents/PlugIns"),
+                                                              includingPropertiesForKeys: nil)) ?? [])
+                .filter { $0.pathExtension == "appex" }.sorted { $0.path < $1.path }
+        return appexes.compactMap { appex in
+            let contents = appex.appendingPathComponent("Contents")
+            guard let info = NSDictionary(contentsOf: contents.appendingPathComponent("Info.plist")),
+                  let point = info["NSExtension"] as? [String: Any],
+                  point["NSExtensionPointIdentifier"] as? String == "com.apple.Safari.web-extension",
+                  (point["SFSafariAssociatedContentBlockers"] as? [Any])?.isEmpty ?? true else { return nil }
+            let resources = contents.appendingPathComponent("Resources", isDirectory: true)
+            return FileManager.default.fileExists(atPath: resources.appendingPathComponent("manifest.json").path) ? resources : nil
+        }
     }
 
     /// Takes the extension up again, the way Chrome's reload button does
