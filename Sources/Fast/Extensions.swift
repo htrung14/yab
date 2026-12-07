@@ -1752,7 +1752,7 @@ final class Extensions: NSObject, ObservableObject {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
-        panel.allowedContentTypes = [.applicationBundle]
+        panel.allowedContentTypes = [.applicationBundle, .applicationExtension]
         panel.prompt = "Load Extension"
         panel.message = "Choose the folder that holds the extension's manifest.json, or an app with a Safari extension."
         guard panel.runModal() == .OK, let source = panel.url else { return }
