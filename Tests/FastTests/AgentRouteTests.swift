@@ -111,10 +111,10 @@ struct AgentRouteTests {
     }
 
     @Test func aKeychainThatRefusesLeavesNothingBehind() async throws {
-        defer { unsetenv("YAB_KEYCHAIN_FAIL"); Stub.reset(); clearStoredRoutes() }
+        defer { AgentKey.refuses = false; Stub.reset(); clearStoredRoutes() }
         clearStoredRoutes()
         Stub.answer(200)
-        setenv("YAB_KEYCHAIN_FAIL", "1", 1)
+        AgentKey.refuses = true
         let routes = AgentRoutes(load: false)
         let said = await routes.add(draft(key: "gw-key"), session: session())
         #expect(said == "This Mac's keychain didn't keep the key. Nothing was added.")
@@ -165,17 +165,17 @@ struct AgentRouteTests {
 
     /// A save the keychain refuses must not replace the key still in memory.
     @Test func aRefusedSaveLeavesTheOldKeyReadable() {
-        defer { unsetenv("YAB_KEYCHAIN_FAIL"); AgentKey.keep(claude: nil) }
+        defer { AgentKey.refuses = false; AgentKey.keep(claude: nil) }
         AgentKey.keep(claude: "old-key")
-        setenv("YAB_KEYCHAIN_FAIL", "1", 1)
+        AgentKey.refuses = true
         #expect(!AgentKey.keep(claude: "new-key"))
         #expect(AgentKey.claude() == "old-key")
     }
 
     @Test func aRefusedRouteSaveLeavesTheOldKeyReadable() {
-        defer { unsetenv("YAB_KEYCHAIN_FAIL"); AgentKey.keep("route.x", key: nil) }
+        defer { AgentKey.refuses = false; AgentKey.keep("route.x", key: nil) }
         AgentKey.keep("route.x", key: "old-key")
-        setenv("YAB_KEYCHAIN_FAIL", "1", 1)
+        AgentKey.refuses = true
         #expect(!AgentKey.keep("route.x", key: "new-key"))
         #expect(AgentKey.secret("route.x") == "old-key")
     }

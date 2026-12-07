@@ -86,22 +86,20 @@ enum AgentKey {
         let key = key?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         // The cache changes only with a save. A refusal leaves the old key
         // readable, not the one that didn't save.
+        guard !refuses else { return false }
         guard !Store.testing else {
-            guard !keychainRefuses() else { return false }
             kept = .some(key)
             return true
         }
         guard let key else { kept = .some(key); Keychain.removeSaved(query as CFDictionary); return true }
-        guard !keychainRefuses() else { return false }
         guard Keychain.save(query as CFDictionary, data: Data(key.utf8)) == errSecSuccess else { return false }
         kept = .some(key)
         return true
     }
 
-    /// A test world's stand-in for a keychain that won't take the item.
-    private static func keychainRefuses() -> Bool {
-        ProcessInfo.processInfo.environment["YAB_KEYCHAIN_FAIL"] == "1"
-    }
+    /// Test-only: a keychain that won't take an item, for one caller's
+    /// window. Process-wide env would race suites that run in parallel.
+    nonisolated(unsafe) static var refuses = ProcessInfo.processInfo.environment["YAB_KEYCHAIN_FAIL"] == "1"
 
     /// The env every claude runs in, with the key kept, if there is one.
     /// Applied once where Shell.find makes the env, and again on a save or
@@ -165,13 +163,12 @@ enum AgentKey {
     @discardableResult
     static func keep(_ id: String, key: String?) -> Bool {
         let key = key?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+        guard !refuses else { return false }
         guard !Store.testing else {
-            guard !keychainRefuses() else { return false }
             held[id] = .some(key)
             return true
         }
         guard let key else { held[id] = .some(key); Keychain.removeSaved(query(id) as CFDictionary); return true }
-        guard !keychainRefuses() else { return false }
         guard Keychain.save(query(id) as CFDictionary, data: Data(key.utf8)) == errSecSuccess else { return false }
         held[id] = .some(key)
         return true
