@@ -872,7 +872,7 @@ final class AgentSetupModel: ObservableObject {
             guard attempt == mine, permit.valid else { return }
             guard signedIn else { return fail([cli], AgentKey.unsaved(cli), browser) }
         } else {
-            AgentKey.keep(claude: key)
+            guard AgentKey.keep(claude: key) else { return fail([cli], AgentKey.unsaved(cli), browser) }
             found.env = AgentKey.apply(found.env)
             let applied = AgentKey.apply(Shell.cached?.env ?? found.env)
             Shell.cached?.env = applied
