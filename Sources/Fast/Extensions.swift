@@ -2403,7 +2403,7 @@ final class Extensions: NSObject, ObservableObject {
         var errorDescription: String? {
             switch self {
             case .already(let name): return "\(name) is in Yab already."
-            case .noManifest: return "That folder has no manifest.json."
+            case .noManifest: return "That has no manifest.json or Safari extension Yab can run."
             }
         }
     }
@@ -2478,10 +2478,15 @@ final class Extensions: NSObject, ObservableObject {
     }
 
     /// A folder with a manifest.json, copied in so moving it breaks nothing.
-    func prepare(folder source: URL, chromium: ChromiumExtensions? = nil) async throws -> Candidate {
-        let scoped = source.startAccessingSecurityScopedResource()
-        defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+    /// An app or .appex stands for the Safari web extension it carries.
+    func prepare(folder chosen: URL, chromium: ChromiumExtensions? = nil) async throws -> Candidate {
+        let scoped = chosen.startAccessingSecurityScopedResource()
+        defer { if scoped { chosen.stopAccessingSecurityScopedResource() } }
         let files = FileManager.default
+        // ponytail: an app with several Safari web extensions offers its first here; the
+        // review takes one candidate. installFolder(at:) adds them all.
+        let source = files.fileExists(atPath: chosen.appendingPathComponent("manifest.json").path)
+            ? chosen : Self.safariWebExtensions(in: chosen).first ?? chosen
         guard files.fileExists(atPath: source.appendingPathComponent("manifest.json").path) else { throw NotAdded.noManifest }
         if let here = installed.first(where: { $0.source == source.path }) { throw NotAdded.already(here.name) }
         let id = try ChromiumExtensionPackages.unpackedID(source)

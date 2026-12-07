@@ -10,7 +10,10 @@ struct SafariWebExtensionTests {
         var ext: [String: Any] = ["NSExtensionPointIdentifier": point]
         if let blockers { ext["SFSafariAssociatedContentBlockers"] = blockers }
         try (["NSExtension": ext] as NSDictionary).write(to: contents.appendingPathComponent("Info.plist"))
-        if manifest { try Data("{}".utf8).write(to: resources.appendingPathComponent("manifest.json")) }
+        if manifest {
+            try Data(#"{"manifest_version":3,"name":"\#(name)","version":"1.0"}"#.utf8)
+                .write(to: resources.appendingPathComponent("manifest.json"))
+        }
     }
 
     @Test func keepsWebExtensionsAndLeavesOutContentBlockers() throws {
@@ -24,5 +27,20 @@ struct SafariWebExtensionTests {
         #expect(found.map { $0.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent } == ["Plain.appex"])
         #expect(Extensions.safariWebExtensions(in: app.appendingPathComponent("Contents/PlugIns/Plain.appex")).count == 1)
         #expect(Extensions.safariWebExtensions(in: app.appendingPathComponent("Contents/PlugIns/Scripts.appex")).isEmpty)
+    }
+
+    /// Settings › Extensions › Add reads an app through prepare(folder:).
+    @MainActor @Test func settingsReviewsTheAppsWebExtension() async throws {
+        let app = FileManager.default.temporaryDirectory.appendingPathComponent("safari-\(UUID().uuidString).app")
+        defer { try? FileManager.default.removeItem(at: app) }
+        try appex(app, "Blocker", point: "com.apple.Safari.content-blocker")
+        try appex(app, "Plain", point: "com.apple.Safari.web-extension")
+        let owner = Extensions(signIn: UUID())
+        defer { owner.shutDown() }
+        let candidate = try await owner.prepare(folder: app)
+        defer { owner.discard(candidate) }
+        #expect(candidate.name == "Plain")
+        #expect(candidate.source?.resolvingSymlinksInPath().path
+                == app.appendingPathComponent("Contents/PlugIns/Plain.appex/Contents/Resources").resolvingSymlinksInPath().path)
     }
 }

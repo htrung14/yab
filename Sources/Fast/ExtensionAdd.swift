@@ -168,9 +168,9 @@ final class ExtensionAdding: ObservableObject {
             let panel = NSOpenPanel()
             panel.canChooseDirectories = true
             panel.canChooseFiles = true
-            panel.allowedContentTypes = [.folder, UTType(filenameExtension: "crx") ?? .data]
+            panel.allowedContentTypes = [.folder, .applicationBundle, .applicationExtension, UTType(filenameExtension: "crx") ?? .data]
             panel.prompt = "Choose"
-            panel.message = "Choose an extension's folder (with its manifest.json) or a .crx file."
+            panel.message = "Choose an extension's folder (with its manifest.json), a .crx file, or an app with a Safari extension."
             guard panel.runModal() == .OK, let folder = panel.url else { return }
             choose(folder: folder, model: model)
         }
