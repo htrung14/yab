@@ -84,11 +84,18 @@ enum AgentKey {
     @discardableResult
     static func keep(claude key: String?) -> Bool {
         let key = key?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-        kept = .some(key)
-        guard !Store.testing else { return !keychainRefuses() }
-        guard let key else { Keychain.removeSaved(query as CFDictionary); return true }
+        // The cache changes only with a save. A refusal leaves the old key
+        // readable, not the one that didn't save.
+        guard !Store.testing else {
+            guard !keychainRefuses() else { return false }
+            kept = .some(key)
+            return true
+        }
+        guard let key else { kept = .some(key); Keychain.removeSaved(query as CFDictionary); return true }
         guard !keychainRefuses() else { return false }
-        return Keychain.save(query as CFDictionary, data: Data(key.utf8)) == errSecSuccess
+        guard Keychain.save(query as CFDictionary, data: Data(key.utf8)) == errSecSuccess else { return false }
+        kept = .some(key)
+        return true
     }
 
     /// A test world's stand-in for a keychain that won't take the item.
@@ -158,11 +165,16 @@ enum AgentKey {
     @discardableResult
     static func keep(_ id: String, key: String?) -> Bool {
         let key = key?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-        held[id] = .some(key)
-        guard !Store.testing else { return !keychainRefuses() }
-        guard let key else { Keychain.removeSaved(query(id) as CFDictionary); return true }
+        guard !Store.testing else {
+            guard !keychainRefuses() else { return false }
+            held[id] = .some(key)
+            return true
+        }
+        guard let key else { held[id] = .some(key); Keychain.removeSaved(query(id) as CFDictionary); return true }
         guard !keychainRefuses() else { return false }
-        return Keychain.save(query(id) as CFDictionary, data: Data(key.utf8)) == errSecSuccess
+        guard Keychain.save(query(id) as CFDictionary, data: Data(key.utf8)) == errSecSuccess else { return false }
+        held[id] = .some(key)
+        return true
     }
 
     /// The last four letters, the way the providers' own key lists show one.

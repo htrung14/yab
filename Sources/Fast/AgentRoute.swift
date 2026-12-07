@@ -61,9 +61,15 @@ enum RouteURL {
         return .success(url)
     }
 
+    /// A dotted quad in 127.0.0.0/8, quoted or not. `hasPrefix("127.")` alone
+    /// also takes `127.gateway.example`, which is remote and not loopback.
     static func loopback(_ host: String) -> Bool {
-        let host = host.lowercased()
-        return host == "localhost" || host == "127.0.0.1" || host == "::1" || host.hasPrefix("127.")
+        var host = host.lowercased()
+        if host.hasPrefix("[") { host.removeFirst(); if host.hasSuffix("]") { host.removeLast() } }
+        if host == "localhost" || host == "::1" { return true }
+        let quad = host.split(separator: ".", omittingEmptySubsequences: false)
+        return quad.count == 4 && quad[0] == "127"
+            && quad.allSatisfy { $0.count <= 3 && $0.allSatisfy(\.isNumber) && UInt8($0) != nil }
     }
 
     /// The base and one of Yab's own paths, the version added exactly once:
@@ -168,6 +174,7 @@ final class AgentRoutes: ObservableObject {
     }
 
     func remove(_ id: String) {
+        guard all.contains(where: { $0.id == id }) else { return }
         AgentKey.keep(id, key: nil)
         all.removeAll { $0.id == id }
         save()

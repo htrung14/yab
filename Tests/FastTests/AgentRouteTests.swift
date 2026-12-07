@@ -142,6 +142,45 @@ struct AgentRouteTests {
         #expect(Stub.seen.isEmpty)
     }
 
+    /// A name that starts with 127. is remote; only a dotted quad is loopback.
+    @Test func aNameStartingWith127IsNotLoopback() {
+        #expect(RouteURL.clean("http://127.gateway.example") == .failure(.insecure))
+        #expect((try? RouteURL.clean("http://127.0.0.2:20128").get()) != nil)
+        for host in ["127.0.0.1", "127.13.2.9", "[::1]", "localhost"] { #expect(RouteURL.loopback(host)) }
+        for host in ["127.gateway.example", "128.0.0.1", "127.0.0", "127.0.0.1.example", "10.0.0.1"] {
+            #expect(!RouteURL.loopback(host), "\(host)")
+        }
+    }
+
+    /// Dropping an id that is not a route's must not clear an account's key.
+    @Test func removingSomeoneElsesIDKeepsTheirKey() async throws {
+        defer { Stub.reset(); clearStoredRoutes() }
+        clearStoredRoutes()
+        AgentKey.keep("account.elsewhere", key: "account-key")
+        let routes = AgentRoutes(load: false)
+        routes.remove("account.elsewhere")
+        #expect(AgentKey.secret("account.elsewhere") == "account-key")
+        AgentKey.keep("account.elsewhere", key: nil)
+    }
+
+    /// A save the keychain refuses must not replace the key still in memory.
+    @Test func aRefusedSaveLeavesTheOldKeyReadable() {
+        defer { unsetenv("YAB_KEYCHAIN_FAIL"); AgentKey.keep(claude: nil) }
+        AgentKey.keep(claude: "old-key")
+        setenv("YAB_KEYCHAIN_FAIL", "1", 1)
+        #expect(!AgentKey.keep(claude: "new-key"))
+        #expect(AgentKey.claude() == "old-key")
+    }
+
+    @Test func aRefusedRouteSaveLeavesTheOldKeyReadable() {
+        defer { unsetenv("YAB_KEYCHAIN_FAIL"); AgentKey.keep("route.x", key: nil) }
+        AgentKey.keep("route.x", key: "old-key")
+        setenv("YAB_KEYCHAIN_FAIL", "1", 1)
+        #expect(!AgentKey.keep("route.x", key: "new-key"))
+        #expect(AgentKey.secret("route.x") == "old-key")
+    }
+
+
     // MARK: - pieces
 
     private func draft(key: String) -> AgentRoutes.Draft {
