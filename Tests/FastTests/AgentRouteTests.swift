@@ -111,14 +111,15 @@ struct AgentRouteTests {
     }
 
     @Test func aKeychainThatRefusesLeavesNothingBehind() async throws {
-        defer { AgentKey.refuses = false; Stub.reset(); clearStoredRoutes() }
+        defer { Stub.reset(); clearStoredRoutes() }
         clearStoredRoutes()
         Stub.answer(200)
-        AgentKey.refuses = true
-        let routes = AgentRoutes(load: false)
-        let said = await routes.add(draft(key: "gw-key"), session: session())
-        #expect(said == "This Mac's keychain didn't keep the key. Nothing was added.")
-        #expect(routes.all.isEmpty)
+        await AgentKey.$refuses.withValue(true) {
+            let routes = AgentRoutes(load: false)
+            let said = await routes.add(draft(key: "gw-key"), session: session())
+            #expect(said == "This Mac's keychain didn't keep the key. Nothing was added.")
+            #expect(routes.all.isEmpty)
+        }
     }
 
     @Test func aRefusedKeyAddsNothing() async throws {
@@ -163,21 +164,13 @@ struct AgentRouteTests {
         AgentKey.keep("account.elsewhere", key: nil)
     }
 
-    /// A save the keychain refuses must not replace the key still in memory.
-    @Test func aRefusedSaveLeavesTheOldKeyReadable() {
-        defer { AgentKey.refuses = false; AgentKey.keep(claude: nil) }
-        AgentKey.keep(claude: "old-key")
-        AgentKey.refuses = true
-        #expect(!AgentKey.keep(claude: "new-key"))
-        #expect(AgentKey.claude() == "old-key")
-    }
-
     @Test func aRefusedRouteSaveLeavesTheOldKeyReadable() {
-        defer { AgentKey.refuses = false; AgentKey.keep("route.x", key: nil) }
+        defer { AgentKey.keep("route.x", key: nil) }
         AgentKey.keep("route.x", key: "old-key")
-        AgentKey.refuses = true
-        #expect(!AgentKey.keep("route.x", key: "new-key"))
-        #expect(AgentKey.secret("route.x") == "old-key")
+        AgentKey.$refuses.withValue(true) {
+            #expect(!AgentKey.keep("route.x", key: "new-key"))
+            #expect(AgentKey.secret("route.x") == "old-key")
+        }
     }
 
 

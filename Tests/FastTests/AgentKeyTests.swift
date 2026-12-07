@@ -5,6 +5,7 @@ import Testing
 // Use an API Key: the key reaching claude's env, counting as signed in, and
 // Codex keeping its own through its login.
 @MainActor
+@Suite(.serialized)
 struct AgentKeyTests {
     private func folder(_ name: String) throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("yab-key-\(name)-" + UUID().uuidString)
@@ -18,6 +19,16 @@ struct AgentKeyTests {
         #expect(with[AgentKey.anthropic] == "sk-ant-test")
         #expect(with["PATH"] == "/test/bin")
         #expect(AgentKey.apply(with, claude: nil)[AgentKey.anthropic] == nil)
+    }
+
+    /// A save the keychain refuses must not replace the key still in memory.
+    @Test func aRefusedSaveLeavesTheOldKeyReadable() {
+        defer { AgentKey.keep(claude: nil) }
+        AgentKey.keep(claude: "old-key")
+        AgentKey.$refuses.withValue(true) {
+            #expect(!AgentKey.keep(claude: "new-key"))
+            #expect(AgentKey.claude() == "old-key")
+        }
     }
 
     @Test func keptKeyIsWhatApplyGives() {

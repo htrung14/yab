@@ -97,9 +97,9 @@ enum AgentKey {
         return true
     }
 
-    /// Test-only: a keychain that won't take an item, for one caller's
-    /// window. Process-wide env would race suites that run in parallel.
-    nonisolated(unsafe) static var refuses = ProcessInfo.processInfo.environment["YAB_KEYCHAIN_FAIL"] == "1"
+    /// Test-only: a keychain that won't take an item, for the task that
+    /// says so. A plain static would race suites that run in parallel.
+    @TaskLocal static var refuses = ProcessInfo.processInfo.environment["YAB_KEYCHAIN_FAIL"] == "1"
 
     /// The env every claude runs in, with the key kept, if there is one.
     /// Applied once where Shell.find makes the env, and again on a save or
